@@ -42,106 +42,19 @@ same_github_repository() {
     [[ "$expected_path" == "$actual_path" ]]
 }
 
-local_manager_root=
-local_manager_revision=
-local_manager_pin_declared=false
-local_manager_pin_path=
-local_manager_pin_revision=
-resolve_local_manager() {
-    local table="$project_root/.infra/ci/local-path-dependencies.tsv"
-    [[ -f "$table" ]] || return 1
-    local relative_path source revision line_number=0 found=false missing=false
-    while IFS=$'\t' read -r relative_path source revision; do
-        line_number=$((line_number + 1))
-        relative_path=${relative_path%$'\r'}
-        source=${source%$'\r'}
-        revision=${revision%$'\r'}
-        [[ -z "$relative_path" || "$relative_path" == \#* ]] && continue
-        [[ -n "$source" && -n "$revision" ]] || {
-            echo "error: invalid local path dependency entry at $table:$line_number" >&2
-            return 2
-        }
-        [[ "$source" == "$manager_repo" ]] || continue
-        [[ "$found" == false ]] || {
-            echo "error: multiple rs-infra-tools entries in $table" >&2
-            return 2
-        }
-        [[ "$relative_path" != /* && "$relative_path" != *$'\t'* && "$revision" =~ ^[0-9a-f]{40}$ ]] || {
-            echo "error: rs-infra-tools local source requires a relative path and exact lowercase Git SHA" >&2
-            return 2
-        }
-        local candidate="$project_root/$relative_path" git_root actual_source actual_revision actual_status
-        found=true
-        local_manager_pin_declared=true
-        local_manager_pin_path=$candidate
-        local_manager_pin_revision=$revision
-        if [[ ! -e "$candidate" && ! -L "$candidate" ]]; then
-            missing=true
-            continue
-        fi
-        [[ -d "$candidate" && ( -d "$candidate/.git" || -f "$candidate/.git" ) ]] || {
-            echo "error: local rs-infra-tools source is not a Git checkout root at $candidate" >&2
-            return 2
-        }
-        candidate=$(cd "$candidate" && pwd -P) || return 2
-        git_root=$(git -C "$candidate" rev-parse --show-toplevel 2>/dev/null) || {
-            echo "error: cannot resolve local rs-infra-tools Git root at $candidate" >&2
-            return 2
-        }
-        git_root=$(cd "$git_root" && pwd -P) || return 2
-        [[ "$git_root" == "$candidate" ]] || {
-            echo "error: local rs-infra-tools source is not a checkout root: $candidate" >&2
-            return 2
-        }
-        actual_source=$(git -C "$candidate" remote get-url origin 2>/dev/null) || {
-            echo "error: cannot read local rs-infra-tools origin at $candidate" >&2
-            return 2
-        }
-        same_github_repository "$actual_source" "$manager_repo" || {
-            echo "error: local rs-infra-tools origin mismatch: expected $manager_repo, got $actual_source" >&2
-            return 2
-        }
-        actual_revision=$(git -C "$candidate" rev-parse HEAD 2>/dev/null) || return 2
-        [[ "$actual_revision" == "$revision" ]] || {
-            echo "error: local rs-infra-tools SHA mismatch: expected $revision, got $actual_revision" >&2
-            return 2
-        }
-        actual_status=$(git -C "$candidate" status --porcelain --untracked-files=all 2>/dev/null) || return 2
-        [[ -z "$actual_status" ]] || {
-            echo "error: local rs-infra-tools checkout is dirty at $revision:" >&2
-            printf '%s\n' "$actual_status" >&2
-            return 2
-        }
-        local_manager_root=$candidate
-        local_manager_revision=$revision
-    done < "$table"
-    [[ "$found" == true ]] || return 1
-    [[ "$missing" == false ]] || return 3
-}
-
-local_manager_selected=false
-manager_pin_fallback=false
-if resolve_local_manager; then
-    local_manager_selected=true
-else
-    resolve_status=$?
-    if [[ "$resolve_status" == 3 && "$local_manager_pin_declared" == true && "$entrypoint" == ".infra/bin/prepare-local-path-dependencies.sh" ]]; then
-        for arg in "$@"; do
-            if [[ "$arg" == --check-locked ]]; then
-                echo "error: locked rs-infra-tools source is missing at $local_manager_pin_path (expected $local_manager_pin_revision)" >&2
-                exit 1
-            fi
-        done
-        manager_pin_fallback=true
-    elif [[ "$resolve_status" == 3 && "$local_manager_pin_declared" == true ]]; then
-        echo "error: pinned rs-infra-tools source is missing at $local_manager_pin_path (expected $local_manager_pin_revision); run .infra/bin/prepare-local-path-dependencies.sh first" >&2
-        exit 1
-    else
-        [[ "$resolve_status" == 1 ]] || exit "$resolve_status"
-    fi
+bootstrap_update=false
+if [[ "$entrypoint" == ".infra/bin/bootstrap-update.sh" ]]; then
+    bootstrap_update=true
 fi
 
-if [[ "$local_manager_pin_declared" == false && "$local_manager_selected" == false && -n "${RS_INFRA_SHARED_ROOT:-}" && -x "${RS_INFRA_TOOLS_BIN:-}" ]]; then
+if [[ "$bootstrap_update" == false && ( -n "${RS_INFRA_SHARED_ROOT:-}" || -n "${RS_INFRA_TOOLS_BIN:-}" ) ]]; then
+    [[ -n "${RS_INFRA_SHARED_ROOT:-}" ]] || { echo "error: RS_INFRA_SHARED_ROOT is required when RS_INFRA_TOOLS_BIN is set" >&2; exit 2; }
+    [[ -d "$RS_INFRA_SHARED_ROOT" && -r "$RS_INFRA_SHARED_ROOT" && -x "$RS_INFRA_SHARED_ROOT" ]] || { echo "error: RS_INFRA_SHARED_ROOT must be an accessible directory: $RS_INFRA_SHARED_ROOT" >&2; exit 2; }
+    [[ -n "${RS_INFRA_TOOLS_BIN:-}" && -f "$RS_INFRA_TOOLS_BIN" && -x "$RS_INFRA_TOOLS_BIN" ]] || { echo "error: RS_INFRA_TOOLS_BIN must be an executable file: ${RS_INFRA_TOOLS_BIN-<unset>}" >&2; exit 2; }
+fi
+
+manager_bin=
+if [[ "$bootstrap_update" == false && -n "${RS_INFRA_SHARED_ROOT:-}" && -x "${RS_INFRA_TOOLS_BIN:-}" ]]; then
     shared_root=$RS_INFRA_SHARED_ROOT
     manager_bin=$RS_INFRA_TOOLS_BIN
 else
@@ -158,20 +71,11 @@ else
             delay=$((delay * 2)); attempt=$((attempt + 1))
         done
     }
-    if [[ "$local_manager_selected" == true ]]; then
-        manager_revision=$local_manager_revision
-        shared_root=$local_manager_root
-    elif [[ "$manager_pin_fallback" == true ]]; then
-        manager_revision=$local_manager_pin_revision
-        shared_root="$cache_root/sources/rs-infra-tools/$manager_revision"
-    else
-        manager_revision=$(infra_retry "resolve rs-infra-tools main revision" git ls-remote "$manager_repo" refs/heads/main | awk 'NR == 1 { print $1 }')
-        [[ "$manager_revision" =~ ^[0-9a-f]{40}$ ]] || {
-            echo "error: unable to resolve rs-infra-tools main revision" >&2; exit 1;
-        }
-        shared_root="$cache_root/sources/rs-infra-tools/$manager_revision"
-    fi
-    manager_bin="$cache_root/tools/rs-infra-tools/$manager_revision/$(rustc -vV | awk '/^host:/ { print $2 }')/$(rustc --version | tr ' /' '__')/bin/rs-infra-tools"
+    manager_revision=$(infra_retry "resolve rs-infra-tools main revision" git ls-remote "$manager_repo" refs/heads/main | awk 'NR == 1 { print $1 }')
+    [[ "$manager_revision" =~ ^[0-9a-f]{40}$ ]] || {
+        echo "error: unable to resolve rs-infra-tools main revision" >&2; exit 1;
+    }
+    shared_root="$cache_root/sources/rs-infra-tools/$manager_revision"
     lock="$cache_root/locks/manager-$manager_revision.lock"
     lock_timeout_seconds=${RS_INFRA_BOOTSTRAP_LOCK_TIMEOUT_SECONDS-600}
     [[ "$lock_timeout_seconds" =~ ^[0-9]+$ ]] || {
@@ -229,41 +133,42 @@ else
         sleep 1
     done
 
-    if [[ "$local_manager_selected" == false ]]; then
-        if [[ ! -e "$shared_root" ]]; then
-            mkdir -p "$(dirname "$shared_root")"
-            git init "$shared_root" >/dev/null
-            git -C "$shared_root" remote add origin "$manager_repo"
-        elif [[ ! -d "$shared_root/.git" ]]; then
-            echo "error: cached rs-infra-tools source is not a Git repository at $shared_root" >&2
-            exit 1
-        fi
-        cached_source=$(git -C "$shared_root" remote get-url origin 2>/dev/null) || {
-            echo "error: cannot read cached rs-infra-tools origin at $shared_root" >&2
-            exit 1
-        }
-        same_github_repository "$cached_source" "$manager_repo" || {
-            echo "error: cached rs-infra-tools origin mismatch: expected $manager_repo, got $cached_source" >&2
-            exit 1
-        }
-        cached_status=$(git -C "$shared_root" status --porcelain --untracked-files=all 2>/dev/null) || {
-            echo "error: cannot inspect cached rs-infra-tools checkout at $shared_root" >&2
-            exit 1
-        }
-        [[ -z "$cached_status" ]] || {
-            echo "error: cached rs-infra-tools checkout is dirty at $shared_root:" >&2
-            printf '%s\n' "$cached_status" >&2
-            exit 1
-        }
-        if ! git -C "$shared_root" cat-file -e "$manager_revision^{commit}" 2>/dev/null; then
-            infra_retry "fetch rs-infra-tools revision" git -C "$shared_root" fetch --force --depth 1 origin "$manager_revision"
-        fi
-        git -C "$shared_root" checkout --force --detach "$manager_revision" >/dev/null
-        [[ "$(git -C "$shared_root" rev-parse HEAD)" == "$manager_revision" ]] || {
-            echo "error: cached rs-infra-tools checkout does not match $manager_revision" >&2; exit 1;
-        }
+    if [[ ! -e "$shared_root" ]]; then
+        mkdir -p "$(dirname "$shared_root")"
+        git init "$shared_root" >/dev/null
+        git -C "$shared_root" remote add origin "$manager_repo"
+    elif [[ ! -d "$shared_root/.git" ]]; then
+        echo "error: cached rs-infra-tools source is not a Git repository at $shared_root" >&2
+        exit 1
     fi
-    if [[ ! -x "$manager_bin" ]]; then
+    cached_source=$(git -C "$shared_root" remote get-url origin 2>/dev/null) || {
+        echo "error: cannot read cached rs-infra-tools origin at $shared_root" >&2
+        exit 1
+    }
+    same_github_repository "$cached_source" "$manager_repo" || {
+        echo "error: cached rs-infra-tools origin mismatch: expected $manager_repo, got $cached_source" >&2
+        exit 1
+    }
+    cached_status=$(git -C "$shared_root" status --porcelain --untracked-files=all 2>/dev/null) || {
+        echo "error: cannot inspect cached rs-infra-tools checkout at $shared_root" >&2
+        exit 1
+    }
+    [[ -z "$cached_status" ]] || {
+        echo "error: cached rs-infra-tools checkout is dirty at $shared_root:" >&2
+        printf '%s\n' "$cached_status" >&2
+        exit 1
+    }
+    if ! git -C "$shared_root" cat-file -e "$manager_revision^{commit}" 2>/dev/null; then
+        infra_retry "fetch rs-infra-tools revision" git -C "$shared_root" fetch --force --depth 1 origin "$manager_revision"
+    fi
+    git -C "$shared_root" checkout --force --detach "$manager_revision" >/dev/null
+    [[ "$(git -C "$shared_root" rev-parse HEAD)" == "$manager_revision" ]] || {
+        echo "error: cached rs-infra-tools checkout does not match $manager_revision" >&2; exit 1;
+    }
+    if [[ "$bootstrap_update" == false ]]; then
+        manager_bin="$cache_root/tools/rs-infra-tools/$manager_revision/$(rustc -vV | awk '/^host:/ { print $2 }')/$(rustc --version | tr ' /' '__')/bin/rs-infra-tools"
+    fi
+    if [[ "$bootstrap_update" == false && ! -x "$manager_bin" ]]; then
         mkdir -p "$(dirname "$manager_bin")"
         manager_target_dir=${CARGO_TARGET_DIR:-"$cache_root/build/manager/$manager_revision/$(rustc -vV | awk '/^host:/ { print $2 }')/$(rustc --version | tr ' /' '__')"}
         infra_retry "fetch rs-infra-tools dependencies" env CARGO_TARGET_DIR="$manager_target_dir" cargo fetch --locked --manifest-path "$shared_root/Cargo.toml"
@@ -493,6 +398,36 @@ coverage_transaction_signal() {
         echo "error: bootstrap received $signal_name before publishing nested coverage lock; rolling back owned child slot at $coverage_child_lock." >&2
         exit "$exit_status"
     fi
+    # An allocated backup directory is registered before a pending signal is
+    # consumed. If the report has not moved, remove only that exact empty dir.
+    if [[ -n "$coverage_child_backup_dir" && -d "$coverage_child_backup_dir" &&
+        ( -e "$coverage_report" || -L "$coverage_report" ) &&
+        ! -e "$coverage_child_backup_dir/coverage.json.before" &&
+        ! -L "$coverage_child_backup_dir/coverage.json.before" ]]; then
+        if ! rmdir "$coverage_child_backup_dir"; then
+            echo "error: unable to remove empty nested coverage backup directory; residual path: $coverage_child_backup_dir" >&2
+        else
+            if [[ -f "$coverage_child_lock/backup-path" ]] &&
+                [[ "$(cat "$coverage_child_lock/backup-path" 2>/dev/null || true)" == "$coverage_child_backup" ]]; then
+                rm -f -- "$coverage_child_lock/backup-path"
+            fi
+            coverage_child_backup_dir=
+        fi
+    fi
+    if [[ -n "$coverage_backup_dir" && -d "$coverage_backup_dir" &&
+        ( -e "$coverage_report" || -L "$coverage_report" ) &&
+        ! -e "$coverage_backup_dir/coverage.json.before" &&
+        ! -L "$coverage_backup_dir/coverage.json.before" ]]; then
+        if ! rmdir "$coverage_backup_dir"; then
+            echo "error: unable to remove empty coverage backup directory; residual path: $coverage_backup_dir" >&2
+        else
+            if [[ -f "$coverage_lock/backup-path" ]] &&
+                [[ "$(cat "$coverage_lock/backup-path" 2>/dev/null || true)" == "$coverage_backup" ]]; then
+                rm -f -- "$coverage_lock/backup-path"
+            fi
+            coverage_backup_dir=
+        fi
+    fi
     trap - TERM INT HUP
     trap '' TERM INT HUP
     if [[ "$coverage_child_owned" == true ]]; then
@@ -517,6 +452,22 @@ coverage_finish_pending_signal() {
         coverage_pending_signal=
         coverage_transaction_signal "$signal_name" "$exit_status"
     fi
+}
+
+# mktemp creates the directory before it prints the path. Keep the signal
+# handler in this shell, and defer it until both the path and status are known.
+coverage_allocate_directory() {
+    local template=$1 output_name=$2 allocation_output allocation_status
+    coverage_acquiring=true
+    if allocation_output=$( ( trap '' TERM INT HUP; exec mktemp -d "$template" ) ); then
+        allocation_status=0
+    else
+        allocation_status=$?
+    fi
+    printf -v "$output_name" '%s' "$allocation_output"
+    coverage_acquiring=false
+    coverage_finish_pending_signal
+    return "$allocation_status"
 }
 
 coverage_acquire_directory() {
@@ -573,7 +524,7 @@ if [[ "$coverage_lock_requested" == true ]]; then
             fi
             coverage_child_published=true
             if [[ -f "$coverage_report" || -L "$coverage_report" ]]; then
-                coverage_child_backup_dir=$(mktemp -d "$project_root/.coverage-run.XXXXXX") || {
+                coverage_allocate_directory "$project_root/.coverage-run.XXXXXX" coverage_child_backup_dir || {
                     echo "error: unable to create same-filesystem nested coverage backup directory under $project_root" >&2
                     exit 1
                 }
@@ -600,7 +551,7 @@ if [[ "$coverage_lock_requested" == true ]]; then
             echo "error: unable to write coverage lock owner; lock: $coverage_lock" >&2
             exit 1
         fi
-        coverage_transaction_dir=$(mktemp -d "$coverage_lock/transaction.XXXXXX") || {
+        coverage_allocate_directory "$coverage_lock/transaction.XXXXXX" coverage_transaction_dir || {
             echo "error: unable to create coverage transaction directory; lock: $coverage_lock" >&2
             exit 1
         }
@@ -613,7 +564,7 @@ if [[ "$coverage_lock_requested" == true ]]; then
         export RS_INFRA_COVERAGE_LOCK_OWNER_PID=$$
         export RS_INFRA_COVERAGE_TRANSACTION_ID=$coverage_transaction_id
         if [[ -f "$coverage_report" || -L "$coverage_report" ]]; then
-            coverage_backup_dir=$(mktemp -d "$project_root/.coverage-run.XXXXXX") || {
+            coverage_allocate_directory "$project_root/.coverage-run.XXXXXX" coverage_backup_dir || {
                 echo "error: unable to create same-filesystem coverage report backup directory under $project_root" >&2
                 exit 1
             }
@@ -643,25 +594,27 @@ case "$entrypoint" in
             echo "error: Python 3.10 or later is required to update infrastructure files" >&2
             exit 2
         fi
-        "$python_cmd" "$shared_root/assets/project-bootstrap/sync.py" \
+        RS_INFRA_SOURCE_REVISION="$manager_revision" "$python_cmd" "$shared_root/assets/project-bootstrap/sync.py" \
             --project-root "$project_root" \
             --package-root "$shared_root/assets/project-bootstrap" \
             --defer-style-analyzer-install \
             "$@"
-        update_tools=true
-        install_analyzer=true
+        prewarm_args=(prewarm --project "$project_root" --install-style-analyzer)
         for arg in "$@"; do
             case "$arg" in
-                --dry-run|--status) update_tools=false ;;
-                --configs-only) install_analyzer=false ;;
+                --dry-run|--status) exit 0 ;;
+                --configs-only) prewarm_args=(prewarm --project "$project_root") ;;
             esac
         done
-        if [[ "$update_tools" == true ]]; then
-            if [[ "$install_analyzer" == true ]]; then
-                "$manager_bin" prewarm --project "$project_root" --install-style-analyzer
-            else
-                "$manager_bin" prewarm --project "$project_root"
-            fi
+        manager_target_dir=${CARGO_TARGET_DIR:-"$cache_root/build/bootstrap-update/$manager_revision"}
+        if env -u RUSTC -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER -u RUSTUP_TOOLCHAIN \
+            -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u RUSTDOC CARGO_TARGET_DIR="$manager_target_dir" cargo run --locked \
+            --manifest-path "$shared_root/Cargo.toml" \
+            --package qubit-infra-tools --bin rs-infra-tools -- "${prewarm_args[@]}"; then
+            :
+        else
+            prewarm_status=$?
+            exit "$prewarm_status"
         fi
         ;;
     .infra/bin/align-ci.sh)
