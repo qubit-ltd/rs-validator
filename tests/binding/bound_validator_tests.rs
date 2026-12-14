@@ -9,8 +9,8 @@
 use std::any::TypeId;
 use std::convert::Infallible;
 use std::sync::Arc;
-use qubit_atomic::Atomic;
 
+use qubit_atomic::Atomic;
 use qubit_validator::ArgumentReader;
 use qubit_validator::BindError;
 use qubit_validator::BindErrorKind;
