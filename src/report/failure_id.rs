@@ -76,6 +76,6 @@ impl FailureId {
 pub(crate) fn next_report_id() -> u64 {
     static NEXT_REPORT_ID: AtomicU64 = AtomicU64::new(1);
     NEXT_REPORT_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
         .expect("validation report identity space exhausted")
 }

@@ -3,7 +3,7 @@
 [![Rust CI](https://github.com/qubit-ltd/rs-validator/actions/workflows/ci.yml/badge.svg)](https://github.com/qubit-ltd/rs-validator/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://qubit-ltd.github.io/rs-validator/coverage-badge.json)](https://qubit-ltd.github.io/rs-validator/coverage/)
 [![Crates.io](https://img.shields.io/crates/v/qubit-validator.svg?color=blue)](https://crates.io/crates/qubit-validator)
-[![Rust](https://img.shields.io/badge/rust-1.94+-blue.svg?logo=rust)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.100.1+-blue.svg?logo=rust)](https://www.rust-lang.org)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![中文文档](https://img.shields.io/badge/文档-中文版-blue.svg)](README.zh_CN.md)
 
@@ -20,7 +20,7 @@ Rust 1.94 or newer is required. Direct rules and a local registry need only this
 <!-- validator-quick-start:manifest -->
 ```toml
 [dependencies]
-qubit-validator = "0.1"
+qubit-validator = "0.2"
 ```
 
 ## Quick start
@@ -207,7 +207,7 @@ In `<checkout>/app/Cargo.toml`:
 
 ```toml
 [dependencies]
-qubit-validator = { version = "0.1", path = "../rust-common/rs-validator" }
+qubit-validator = { version = "0.2", path = "../rust-common/rs-validator" }
 qubit-model-metadata = { path = "../rust-common/rs-model-metadata", features = ["validation"] }
 qubit-model-derive = { path = "../rust-common/rs-model-metadata/derive" }
 qubit-reflect = { path = "../rust-common/rs-reflect" }
