@@ -8,8 +8,7 @@
 
 //! Opaque identities for failures retained by one validation report.
 
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicU64;
 
 /// Identifies one retained failure within its originating report.
 ///
@@ -74,8 +73,9 @@ impl FailureId {
 /// `u64::MAX - 1` report identities have been issued.
 #[must_use]
 pub(crate) fn next_report_id() -> u64 {
-    static NEXT_REPORT_ID: AtomicU64 = AtomicU64::new(1);
+    static NEXT_REPORT_ID: AtomicU64 = AtomicU64::const_new(1);
     NEXT_REPORT_ID
-        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
+        .relaxed()
+        .try_fetch_inc()
         .expect("validation report identity space exhausted")
 }

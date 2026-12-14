@@ -562,3 +562,31 @@ fn test_failure_occurrence_handles_multiple_failures_limits_and_foreign_id() {
     let foreign_id = record_failure(&mut other_report, 3);
     assert_eq!(report.failure_occurrence(foreign_id), None);
 }
+
+#[test]
+fn test_parallel_reports_issue_distinct_failure_ids() {
+    use std::collections::HashSet;
+    use std::sync::Barrier;
+    use std::thread;
+
+    const THREADS: usize = 8;
+    const REPORTS_PER_THREAD: usize = 64;
+    let start = Barrier::new(THREADS);
+    let ids = thread::scope(|scope| {
+        let threads: Vec<_> = (0..THREADS)
+            .map(|_| {
+                scope.spawn(|| {
+                    start.wait();
+                    (0..REPORTS_PER_THREAD)
+                        .map(|_| record_failure(&mut ValidationReport::new(), 0))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        threads
+            .into_iter()
+            .flat_map(|thread| thread.join().expect("report worker"))
+            .collect::<HashSet<_>>()
+    });
+    assert_eq!(ids.len(), THREADS * REPORTS_PER_THREAD);
+}
