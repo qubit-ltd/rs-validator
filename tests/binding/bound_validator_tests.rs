@@ -9,8 +9,7 @@
 use std::any::TypeId;
 use std::convert::Infallible;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::Atomic;
 
 use qubit_validator::ArgumentReader;
 use qubit_validator::BindError;
@@ -183,7 +182,7 @@ fn test_validation_outcome_rejects_failed_prerequisite_without_evidence() {
     ));
 }
 
-struct CountingPrepared(AtomicUsize);
+struct CountingPrepared(Atomic<usize>);
 
 impl PreparedValidator for CountingPrepared {
     fn input_type(&self) -> InputType {
@@ -198,7 +197,7 @@ impl PreparedValidator for CountingPrepared {
         _: ValidationValue<'_>,
         _: &BoundValidationContext<'_>,
     ) -> Result<PreparedOutcome, ExecutionError> {
-        self.0.fetch_add(1, Ordering::Relaxed);
+        self.0.relaxed().fetch_add(1);
         Ok(PreparedOutcome::valid())
     }
 }
@@ -206,12 +205,12 @@ impl PreparedValidator for CountingPrepared {
 #[test]
 fn test_prepared_bound_validator_checks_input_and_empty_dependencies() {
     let rule_id = ValidatorId::new("test.model_rule");
-    let prepared = Arc::new(CountingPrepared(AtomicUsize::new(0)));
+    let prepared = Arc::new(CountingPrepared(Atomic::<usize>::new(0)));
     let bound = BoundValidator::try_from_prepared::<usize>(rule_id, prepared.clone())
         .expect_err("wrong input type is rejected");
     assert_eq!(bound.kind(), BindErrorKind::PreparedSignatureMismatch);
     assert_eq!(bound.rule_id(), Some(rule_id));
-    let prepared = Arc::new(CountingPrepared(AtomicUsize::new(0)));
+    let prepared = Arc::new(CountingPrepared(Atomic::<usize>::new(0)));
     let bound = BoundValidator::try_from_prepared::<u32>(rule_id, prepared.clone()).expect("matching shape");
     let empty_context = BoundValidationContext::new(&[]);
 
@@ -221,7 +220,7 @@ fn test_prepared_bound_validator_checks_input_and_empty_dependencies() {
         bound.validate(ValidationValue::Typed(&42_u32), &empty_context),
         Ok(ValidationOutcome::Valid),
     ));
-    assert_eq!(prepared.0.load(Ordering::Relaxed), 1);
+    assert_eq!(prepared.0.load_relaxed(), 1);
 
     let wrong_type = bound
         .validate(ValidationValue::Typed(&42_i32), &empty_context)
@@ -236,7 +235,7 @@ fn test_prepared_bound_validator_checks_input_and_empty_dependencies() {
         .expect_err("a zero-dependency rule rejects extra slots");
     assert_eq!(wrong_context.kind(), ExecutionErrorKind::AdapterContractViolation);
     assert_eq!(wrong_context.rule_id(), Some(rule_id));
-    assert_eq!(prepared.0.load(Ordering::Relaxed), 1);
+    assert_eq!(prepared.0.load_relaxed(), 1);
 }
 
 struct FixedOutcome {
@@ -325,7 +324,7 @@ fn test_bound_validate_binds_draft_metadata() {
 }
 
 struct CountingAdapter {
-    calls: Arc<AtomicUsize>,
+    calls: Arc<Atomic<usize>>,
 }
 
 impl PreparedValidator for CountingAdapter {
@@ -342,7 +341,7 @@ impl PreparedValidator for CountingAdapter {
         value: ValidationValue<'_>,
         _: &BoundValidationContext<'_>,
     ) -> Result<PreparedOutcome, ExecutionError> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.calls.seq_cst().fetch_add(1);
         assert!(value.typed::<String>().is_some_and(|value| value == "ok"));
         Ok(PreparedOutcome::Valid)
     }
@@ -350,7 +349,7 @@ impl PreparedValidator for CountingAdapter {
 
 #[test]
 fn test_bound_validator_clone_shares_its_prepared_instance() {
-    let calls = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::new(Atomic::<usize>::new(0));
     let bound = BoundValidator::try_from_prepared::<String>(
         ValidatorId::new("test.counting"),
         Arc::new(CountingAdapter {
@@ -375,5 +374,5 @@ fn test_bound_validator_clone_shares_its_prepared_instance() {
         ValidationOutcome::Valid
     );
 
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(calls.load_seq_cst(), 2);
 }

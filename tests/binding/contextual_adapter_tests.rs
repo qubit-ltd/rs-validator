@@ -7,8 +7,7 @@
 // =============================================================================
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::Atomic;
 
 use qubit_validator::ArgumentReader;
 use qubit_validator::BindError;
@@ -270,11 +269,11 @@ fn test_text_context_closure_preserves_all_prepared_outcomes_and_execution_error
 
 #[test]
 fn test_typed_context_closure_rejects_wrong_target_type_before_invocation() {
-    let calls = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::new(Atomic::<usize>::new(0));
     let prepared = prepare_typed_with_context::<u32, _>(&[], {
         let calls = Arc::clone(&calls);
         move |value, _| {
-            calls.fetch_add(1, Ordering::SeqCst);
+            calls.seq_cst().fetch_add(1);
             if *value == 0 {
                 Err(ExecutionError::new(ExecutionErrorKind::ExternalFailure))
             } else {
@@ -287,14 +286,14 @@ fn test_typed_context_closure_rejects_wrong_target_type_before_invocation() {
         .validate(ValidationValue::Text("secret"), &BoundValidationContext::new(&[]))
         .expect_err("typed closure must reject text before invocation");
     assert_eq!(wrong_type.kind(), ExecutionErrorKind::InputTypeMismatch);
-    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(calls.load_seq_cst(), 0);
 
     let zero = 0_u32;
     let error = prepared
         .validate(ValidationValue::Typed(&zero), &BoundValidationContext::new(&[]))
         .expect_err("closure execution failures must propagate");
     assert_eq!(error.kind(), ExecutionErrorKind::ExternalFailure);
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load_seq_cst(), 1);
 }
 
 static FALLIBLE_DEPENDENCIES: &[DependencySpec] = &[DependencySpec::new("expected", InputType::Text, false)];
