@@ -8,14 +8,14 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use qubit_atomic::atomic::primitive::AtomicU64;
+
 const MANIFEST_MARKER: &str = "<!-- validator-quick-start:manifest -->";
 const SOURCE_MARKER: &str = "<!-- validator-quick-start:source -->";
-const INSTALLATION: &str = "[dependencies]\nqubit-validator = \"0.1\"";
+const INSTALLATION: &str = "[dependencies]\nqubit-validator = \"0.2\"";
 const GUIDE_MARKERS: [(&str, &str); 4] = [
     ("<!-- validator-guide:rules -->", "rules"),
     ("<!-- validator-guide:startup -->", "startup"),
@@ -60,7 +60,7 @@ fn extract_quick_start(readme: &str) -> Result<(String, String), String> {
     let manifest = extract_block(readme, MANIFEST_MARKER, "manifest", "toml")?;
     let source = extract_block(readme, SOURCE_MARKER, "source", "rust")?;
     if manifest.trim() != INSTALLATION {
-        return Err("installation block must contain only qubit-validator = \"0.1\"".into());
+        return Err("installation block must contain only qubit-validator = \"0.2\"".into());
     }
     Ok((manifest, source))
 }
@@ -161,7 +161,7 @@ struct TemporaryApp {
 
 impl TemporaryApp {
     fn new(document: &str) -> Self {
-        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        static NEXT_ID: AtomicU64 = AtomicU64::const_new(0);
 
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -170,7 +170,7 @@ impl TemporaryApp {
         let path = std::env::temp_dir().join(format!(
             "rs-validator-readme-{document}-{}-{timestamp}-{}",
             std::process::id(),
-            NEXT_ID.fetch_add(1, Ordering::Relaxed)
+            NEXT_ID.relaxed().fetch_add(1)
         ));
         fs::create_dir(&path).expect("create unique temporary Cargo application");
         Self { path }
@@ -206,7 +206,7 @@ mod tests {
 <!-- validator-quick-start:manifest -->
 ```toml
 [dependencies]
-qubit-validator = "0.1"
+qubit-validator = "0.2"
 ```
 
 <!-- validator-quick-start:source -->
@@ -752,19 +752,19 @@ fn main() {}
 
     #[test]
     fn test_extract_quick_start_rejects_wrong_installation() {
-        let readme = VALID_README.replace("qubit-validator = \"0.1\"", "qubit-validator = \"0.2\"");
+        let readme = VALID_README.replace("qubit-validator = \"0.2\"", "qubit-validator = \"0.1\"");
         assert_eq!(
             extract_quick_start(&readme).unwrap_err(),
-            "installation block must contain only qubit-validator = \"0.1\""
+            "installation block must contain only qubit-validator = \"0.2\""
         );
     }
 
     #[test]
     fn test_extract_quick_start_rejects_extra_dependency() {
-        let readme = VALID_README.replace("qubit-validator = \"0.1\"", "qubit-validator = \"0.1\"\nother = \"1\"");
+        let readme = VALID_README.replace("qubit-validator = \"0.2\"", "qubit-validator = \"0.2\"\nother = \"1\"");
         assert_eq!(
             extract_quick_start(&readme).unwrap_err(),
-            "installation block must contain only qubit-validator = \"0.1\""
+            "installation block must contain only qubit-validator = \"0.2\""
         );
     }
 }
