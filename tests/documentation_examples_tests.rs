@@ -27,6 +27,14 @@ const ADVANCED_GUIDE_MARKERS: [(&str, &str); 2] = [
     ("<!-- validator-guide:max-length -->", "max-length"),
 ];
 const DOMAIN_RULE_GUIDE_MARKER: &str = "<!-- validator-guide:domain-rule -->";
+const GUIDE_MANIFEST_MARKERS: [(&str, &str, &str); 2] = [
+    ("<!-- validator-guide:manifest-default -->", "manifest-default", "[dependencies]\nqubit-validator = \"0.2\""),
+    (
+        "<!-- validator-guide:manifest-inventory -->",
+        "manifest-inventory",
+        "[dependencies]\nqubit-validator = { version = \"0.2\", features = [\"inventory\"] }",
+    ),
+];
 
 fn extract_block(readme: &str, marker: &str, name: &str, language: &str) -> Result<String, String> {
     let mut markers = readme.match_indices(marker);
@@ -98,6 +106,22 @@ fn extract_guide_block(guide: &str, marker: &str, name: &str) -> Result<String, 
         body.push(line);
     }
     Err(format!("{name} block has no closing fence"))
+}
+
+fn extract_guide_manifests(guide: &str, document: &str) -> Result<[String; 2], String> {
+    GUIDE_MANIFEST_MARKERS
+        .map(|(marker, name, expected)| {
+            let context = format!("{document}: {name}");
+            let block = extract_block(guide, marker, &context, "toml")?;
+            if block.trim() != expected {
+                return Err(format!("{context}: installation must use version = \"0.2\""));
+            }
+            Ok(block)
+        })
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()?
+        .try_into()
+        .map_err(|_| format!("{document}: expected two installation blocks"))
 }
 
 fn extract_guide_basic_path(guide: &str) -> Result<[String; 4], String> {
@@ -179,7 +203,12 @@ impl TemporaryApp {
 
 impl Drop for TemporaryApp {
     fn drop(&mut self) {
-        fs::remove_dir_all(&self.path).expect("remove temporary Cargo application");
+        match fs::remove_dir_all(&self.path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) if std::thread::panicking() => {}
+            Err(error) => panic!("remove temporary Cargo application: {error}"),
+        }
     }
 }
 
@@ -193,6 +222,7 @@ mod tests {
     use super::ADVANCED_GUIDE_MARKERS;
     use super::DOMAIN_RULE_GUIDE_MARKER;
     use super::GUIDE_MARKERS;
+    use super::GUIDE_MANIFEST_MARKERS;
     use super::INSTALLATION;
     use super::MANIFEST_MARKER;
     use super::SOURCE_MARKER;
@@ -200,6 +230,7 @@ mod tests {
     use super::extract_advanced_guide_block;
     use super::extract_guide_advanced_modules;
     use super::extract_guide_basic_path;
+    use super::extract_guide_manifests;
     use super::extract_quick_start;
 
     const VALID_README: &str = r#"
@@ -258,6 +289,63 @@ fn main() {}
             assert!(error.contains("doc/user_guide.md"), "{error}");
             assert!(error.contains(marker), "{error}");
             assert!(error.contains("found 0"), "{error}");
+        }
+    }
+
+    #[test]
+    fn test_extract_guide_manifests_accepts_valid_blocks() {
+        let guide = GUIDE_MANIFEST_MARKERS
+            .iter()
+            .map(|(marker, _, expected)| format!("{marker}\n```toml\n{expected}\n```"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let blocks = extract_guide_manifests(&guide, "guide.md").expect("valid manifests");
+        assert_eq!(blocks[0], GUIDE_MANIFEST_MARKERS[0].2);
+        assert_eq!(blocks[1], GUIDE_MANIFEST_MARKERS[1].2);
+    }
+
+    #[test]
+    fn test_extract_guide_manifests_rejects_wrong_version() {
+        for (marker, _, expected) in GUIDE_MANIFEST_MARKERS {
+            let guide = GUIDE_MANIFEST_MARKERS
+                .iter()
+                .map(|(other_marker, _, other_expected)| {
+                    let body = if *other_marker == marker {
+                        other_expected.replace("0.2", "0.1")
+                    } else {
+                        (*other_expected).to_owned()
+                    };
+                    format!("{other_marker}\n```toml\n{body}\n```")
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(guide.contains(&expected.replace("0.2", "0.1")));
+            let error = extract_guide_manifests(&guide, "guide.md").unwrap_err();
+            assert!(error.contains("version = \"0.2\""), "{error}");
+        }
+    }
+
+    #[test]
+    fn test_extract_guide_manifests_rejects_missing_marker() {
+        for (marker, name, _) in GUIDE_MANIFEST_MARKERS {
+            let guide = format!("{}\n", GUIDE_MANIFEST_MARKERS
+                .iter()
+                .filter(|(other, _, _)| *other != marker)
+                .map(|(other, _, expected)| format!("{other}\n```toml\n{expected}\n```"))
+                .collect::<Vec<_>>()
+                .join("\n"));
+            let error = extract_guide_manifests(&guide, "guide.md").unwrap_err();
+            assert!(error.contains(name), "{error}");
+            assert!(error.contains("found 0"), "{error}");
+        }
+    }
+
+    #[test]
+    fn test_guide_manifest_blocks_match_bilingual_guides() {
+        let project_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        for document in ["doc/user_guide.md", "doc/user_guide.zh_CN.md"] {
+            let guide = fs::read_to_string(project_root.join(document)).expect("read guide");
+            extract_guide_manifests(&guide, document).unwrap_or_else(|error| panic!("{error}"));
         }
     }
 

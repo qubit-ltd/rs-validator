@@ -15,7 +15,7 @@
 
 ## 安装
 
-Rust 1.94 或更高版本即可使用。直接调用规则和本地注册表只需安装本 crate：
+Rust 1.100.1 或更高版本即可使用。直接调用规则和本地注册表只需安装本 crate：
 
 <!-- validator-quick-start:manifest -->
 ```toml
@@ -213,7 +213,7 @@ qubit-model-derive = { path = "../rust-common/rs-model-metadata/derive" }
 qubit-reflect = { path = "../rust-common/rs-reflect" }
 ```
 
-当前 checkout 中，`qubit-model-metadata` 和 `qubit-model-derive` 均设置为 `publish = false`。详见[模型校验用户指南](https://github.com/qubit-ltd/rs-model-metadata/blob/main/doc/user_guide.zh_CN.md)。
+详见[模型校验用户指南](https://github.com/qubit-ltd/rs-model-metadata/blob/main/doc/user_guide.zh_CN.md)。
 
 ## 核心能力
 

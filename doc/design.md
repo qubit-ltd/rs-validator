@@ -2,7 +2,7 @@
 
 [简体中文](design.zh_CN.md)
 
-Applies to `qubit-validator` 0.1.x · Minimum supported Rust: 1.94
+Applies to `qubit-validator` 0.2.x · Minimum supported Rust: 1.100.1
 
 ## Goals and Non-Goals
 

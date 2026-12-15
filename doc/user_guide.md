@@ -2,7 +2,7 @@
 
 [README](../README.md) · [简体中文](user_guide.zh_CN.md) · [API reference](https://docs.rs/qubit-validator)
 
-This guide covers `qubit-validator` 0.1.x on Rust 1.94 or newer. It is for developers adding typed validation to a Rust application, especially when several request paths select rules from configuration. Follow [Integrate a profile update](#integrate-a-profile-update) and [Check the result before saving](#check-the-result-before-saving) for the basic path. The remaining sections answer specific questions about dependencies, parameters, reports, registration, and failures.
+This guide covers `qubit-validator` 0.2.x on Rust 1.100.1 or newer. It is for developers adding typed validation to a Rust application, especially when several request paths select rules from configuration. Follow [Integrate a profile update](#integrate-a-profile-update) and [Check the result before saving](#check-the-result-before-saving) for the basic path. The remaining sections answer specific questions about dependencies, parameters, reports, registration, and failures.
 
 ## Contents
 
@@ -28,9 +28,10 @@ The repository's [local registry example](../examples/local_registry.rs) runs wi
 
 Add the crate to the application's `Cargo.toml`:
 
+<!-- validator-guide:manifest-default -->
 ```toml
 [dependencies]
-qubit-validator = "0.1"
+qubit-validator = "0.2"
 ```
 
 The default features are enough for this path. Define the business rule in the profile module. Its domain error stays useful to code that calls the rule directly; the configured path will map it to a stable violation code.
@@ -370,9 +371,10 @@ If execution stops with an error and an integration returns the collected partia
 
 Explicit `ValidatorRegistry::from_registrations` keeps rule sets local and lets startup code decide which rules are available. If separately linked crates must contribute rules process-wide, enable the optional feature:
 
+<!-- validator-guide:manifest-inventory -->
 ```toml
 [dependencies]
-qubit-validator = { version = "0.1", features = ["inventory"] }
+qubit-validator = { version = "0.2", features = ["inventory"] }
 ```
 
 Use `register_validator!` at the rule definition and `ValidatorRegistry::try_global()` at startup. `try_global` reports duplicate IDs or invalid descriptors; `global()` panics on those errors. Discovery changes how rules enter the registry, not how they bind or execute. If a `ValidatorRegistration` constant should also be used in a local registry, pass its path with `registration = SHARED_REGISTRATION`; this reuses the ID, descriptor, and source metadata stored in that value. The `id`/`descriptor` form instead records the macro call site's source. Both forms require the `inventory` feature and statically valid IDs; the literal used by the `id` form is checked at compile time. See [`register_validator!` API documentation](https://docs.rs/qubit-validator/latest/qubit_validator/macro.register_validator.html) for a shared-registration example. The [repository example](../examples/local_registry.rs) includes the feature-gated path.

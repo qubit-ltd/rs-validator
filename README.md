@@ -15,7 +15,7 @@ The frontend sends a username and email. The REST handler parses the request int
 
 ## Installation
 
-Rust 1.94 or newer is required. Direct rules and a local registry need only this crate:
+Rust 1.100.1 or newer is required. Direct rules and a local registry need only this crate:
 
 <!-- validator-quick-start:manifest -->
 ```toml
@@ -213,7 +213,7 @@ qubit-model-derive = { path = "../rust-common/rs-model-metadata/derive" }
 qubit-reflect = { path = "../rust-common/rs-reflect" }
 ```
 
-In the current checkout, both `qubit-model-metadata` and `qubit-model-derive` set `publish = false`. See the [model validation user guide](https://github.com/qubit-ltd/rs-model-metadata/blob/main/doc/user_guide.md).
+See the [model validation user guide](https://github.com/qubit-ltd/rs-model-metadata/blob/main/doc/user_guide.md).
 
 ## What it provides
 
