@@ -2,7 +2,7 @@
 
 [中文 README](../README.zh_CN.md) · [English user guide](user_guide.md) · [API 文档](https://docs.rs/qubit-validator)
 
-本文适用于 `qubit-validator` 0.1.x，最低 Rust 版本为 1.94。它面向需要在 Rust 应用中校验输入、按配置选择规则的开发者。读完[接入资料修改流程](#接入资料修改流程)和[保存前检查结果](#保存前检查结果)，就能完成基础接入；跨字段比较、参数、报告限额和其他注册方式可按需查阅。
+本文适用于 `qubit-validator` 0.2.x，最低 Rust 版本为 1.100.1。它面向需要在 Rust 应用中校验输入、按配置选择规则的开发者。读完[接入资料修改流程](#接入资料修改流程)和[保存前检查结果](#保存前检查结果)，就能完成基础接入；跨字段比较、参数、报告限额和其他注册方式可按需查阅。
 
 ## 目录
 
@@ -28,9 +28,10 @@
 
 先在应用的 `Cargo.toml` 中添加依赖：
 
+<!-- validator-guide:manifest-default -->
 ```toml
 [dependencies]
-qubit-validator = "0.1"
+qubit-validator = "0.2"
 ```
 
 默认功能已足够完成此流程。先在资料模块定义“全空白名称无效”规则。直接调用这条规则的代码可以处理它自己的领域错误；按配置执行时，再把领域错误转换为稳定违规代码。
@@ -370,9 +371,10 @@ assert_eq!(report.skipped().len(), 1);
 
 `ValidatorRegistry::from_registrations` 让应用明确控制有哪些规则，也可在一个进程中建立不同规则集。如果确实需要由已链接的其他 crate 向进程级注册表提交规则，再启用可选功能：
 
+<!-- validator-guide:manifest-inventory -->
 ```toml
 [dependencies]
-qubit-validator = { version = "0.1", features = ["inventory"] }
+qubit-validator = { version = "0.2", features = ["inventory"] }
 ```
 
 在规则定义处使用 `register_validator!`，启动时调用 `ValidatorRegistry::try_global()`。重复 ID 或无效描述符会返回错误；`global()` 遇到这些错误会 panic。发现规则的方式变了，绑定和执行契约没有改变。如果同一个 `ValidatorRegistration` 常量还要用于局部注册表，可传入 `registration = SHARED_REGISTRATION`；这种写法会复用该值已有的 ID、描述符和来源信息。`id`/`descriptor` 写法则记录宏调用位置的来源。两种写法都要求启用 `inventory` 功能且 ID 静态有效；`id` 写法中的字面量会在编译期检查。共享注册示例见 [`register_validator!` API 文档](https://docs.rs/qubit-validator/latest/qubit_validator/macro.register_validator.html)。[仓库示例](../examples/local_registry.rs)也展示了启用该功能时的路径。

@@ -2,7 +2,7 @@
 
 [English](design.md)
 
-适用版本：`qubit-validator` 0.1.x · 最低 Rust 版本：1.94
+适用版本：`qubit-validator` 0.2.x · 最低 Rust 版本：1.100.1
 
 ## 目标与非目标
 
