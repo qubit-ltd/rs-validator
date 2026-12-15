@@ -229,6 +229,45 @@ impl<'a> BoundValidationContext<'a> {
         }
     }
 
+    /// Borrows an optional text dependency, treating only `Missing` as absent.
+    ///
+    /// The returned string borrows the value supplied to this context. A
+    /// typed dependency is a shape mismatch and is never treated as absence.
+    ///
+    /// # Parameters
+    ///
+    /// - `index`: Zero-based optional dependency slot to borrow as text.
+    ///
+    /// # Returns
+    ///
+    /// Returns `Some` with the borrowed text, or `None` for an explicit
+    /// `Missing` value.
+    ///
+    /// # Errors
+    ///
+    /// Returns `DependencyTypeMismatch` for a typed dependency or
+    /// `AdapterContractViolation` when `index` is out of bounds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use qubit_validator::{BoundValidationContext, ValidationValue};
+    ///
+    /// let values = [ValidationValue::Text("optional text"), ValidationValue::Missing];
+    /// let context = BoundValidationContext::new(&values);
+    /// assert_eq!(context.optional_text(0)?, Some("optional text"));
+    /// assert_eq!(context.optional_text(1)?, None);
+    /// # Ok::<(), qubit_validator::ExecutionError>(())
+    /// ```
+    #[inline]
+    pub fn optional_text(&self, index: usize) -> Result<Option<&'a str>, ExecutionError> {
+        match self.value(index)? {
+            ValidationValue::Missing => Ok(None),
+            ValidationValue::Text(value) => Ok(Some(value)),
+            ValidationValue::Typed(_) => Err(ExecutionError::new(ExecutionErrorKind::DependencyTypeMismatch)),
+        }
+    }
+
     /// Checks all bound values against their declared dependency slots.
     ///
     /// # Errors

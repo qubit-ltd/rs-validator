@@ -99,6 +99,41 @@ impl<'a> ArgumentReader<'a> {
         self.take(name)
     }
 
+    /// Reads a present optional argument once without decoding its value.
+    ///
+    /// A present argument is consumed, so a second read is rejected. An
+    /// absent argument is not consumed and can be queried again.
+    ///
+    /// # Parameters
+    ///
+    /// - `name`: Name of the optional parameter.
+    ///
+    /// # Returns
+    ///
+    /// Returns `Some` with the original argument when present, or `None` when
+    /// absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ParameterAlreadyConsumed` when the present parameter was
+    /// previously read. The error includes the parameter name.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use qubit_validator::{ArgumentReader, NamedValidationArgument, ValidationArgument};
+    ///
+    /// let arguments = [NamedValidationArgument::new("limit", ValidationArgument::Unsigned(10))];
+    /// let mut reader = ArgumentReader::new(&arguments)?;
+    /// assert_eq!(reader.optional_argument("limit")?, Some(ValidationArgument::Unsigned(10)));
+    /// reader.finish()?;
+    /// # Ok::<(), qubit_validator::BindError>(())
+    /// ```
+    #[inline]
+    pub fn optional_argument(&mut self, name: &str) -> Result<Option<ValidationArgument<'a>>, BindError> {
+        self.take_optional(name)
+    }
+
     /// Reads a required unsigned 32-bit integer once.
     ///
     /// # Parameters

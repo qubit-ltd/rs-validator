@@ -217,6 +217,60 @@ fn test_malformed_skips_leave_report_state_and_occurrence_unchanged() {
 }
 
 #[test]
+fn test_malformed_skips_are_rejected_without_truncating_when_skip_capacity_is_full() {
+    let mut report = ValidationReport::with_limits(ValidationLimits {
+        max_violations: None,
+        max_skipped: Some(0),
+    });
+    let failure = record_failure(&mut report, 0);
+    let mut foreign_report = ValidationReport::new();
+    let foreign = record_failure(&mut foreign_report, 0);
+    let malformed = [
+        (
+            ValidationOutcome::Skipped {
+                reason: SkipReason::MissingOptional,
+                prerequisites: vec![failure],
+            },
+            ValidationOutcomeError::UnexpectedPrerequisites,
+        ),
+        (
+            ValidationOutcome::Skipped {
+                reason: SkipReason::FailedPrerequisite,
+                prerequisites: Vec::new(),
+            },
+            ValidationOutcomeError::EmptyPrerequisites,
+        ),
+        (
+            ValidationOutcome::Skipped {
+                reason: SkipReason::FailedPrerequisite,
+                prerequisites: vec![failure, failure],
+            },
+            ValidationOutcomeError::DuplicatePrerequisiteFailure,
+        ),
+        (
+            ValidationOutcome::Skipped {
+                reason: SkipReason::FailedPrerequisite,
+                prerequisites: vec![foreign],
+            },
+            ValidationOutcomeError::UnknownPrerequisiteFailure,
+        ),
+    ];
+
+    for (outcome, expected_error) in malformed {
+        assert_eq!(
+            report.record_outcome(5, ValidationPath::root(), outcome),
+            Err(expected_error),
+        );
+        assert!(!report.is_truncated());
+        assert!(report.skipped().is_empty());
+    }
+
+    report
+        .record_outcome(3, ValidationPath::root(), ValidationOutcome::valid())
+        .expect("malformed skips do not advance the occurrence cursor");
+}
+
+#[test]
 fn test_full_skip_capacity_truncates_and_advances_occurrence() {
     let mut report = ValidationReport::with_limits(ValidationLimits {
         max_violations: None,

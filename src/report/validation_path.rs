@@ -214,8 +214,7 @@ impl ValidationPath {
     ///
     /// The result can contain program-supplied field labels but never contains
     /// a raw validation value or map key. Simple ASCII identifiers use dotted
-    /// notation; other field labels use JSON-escaped `[...]` notation. This
-    /// changes the rendered format for special field labels.
+    /// notation; other field labels use JSON-escaped `["..."]` notation.
     ///
     /// # Returns
     ///

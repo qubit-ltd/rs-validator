@@ -238,6 +238,28 @@ fn test_prepared_bound_validator_checks_input_and_empty_dependencies() {
     assert_eq!(prepared.0.load_relaxed(), 1);
 }
 
+struct PreparedWithDependency;
+
+impl PreparedValidator for PreparedWithDependency {
+    fn input_type(&self) -> InputType { InputType::of::<u32>() }
+    fn dependency_specs(&self) -> &'static [DependencySpec] {
+        static SPECS: &[DependencySpec] = &[DependencySpec::new("dep", InputType::of::<u32>(), false)];
+        SPECS
+    }
+    fn validate(&self, _: ValidationValue<'_>, _: &BoundValidationContext<'_>) -> Result<PreparedOutcome, ExecutionError> {
+        Ok(PreparedOutcome::valid())
+    }
+}
+
+#[test]
+fn test_try_from_prepared_rejects_non_empty_dependencies() {
+    let rule_id = ValidatorId::new("test.dependencies");
+    let error = BoundValidator::try_from_prepared::<u32>(rule_id, Arc::new(PreparedWithDependency))
+        .expect_err("unbound dependencies do not satisfy the constructor contract");
+    assert_eq!(error.kind(), BindErrorKind::PreparedSignatureMismatch);
+    assert_eq!(error.rule_id(), Some(rule_id));
+}
+
 struct FixedOutcome {
     make: fn() -> PreparedOutcome,
 }

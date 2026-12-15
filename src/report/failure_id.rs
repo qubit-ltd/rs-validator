@@ -79,3 +79,17 @@ pub(crate) fn next_report_id() -> u64 {
         .try_fetch_inc()
         .expect("validation report identity space exhausted")
 }
+
+#[cfg(test)]
+mod tests {
+    use qubit_atomic::atomic::primitive::AtomicU64;
+
+    #[test]
+    fn test_report_id_counter_stops_at_u64_max_without_wrapping() {
+        let counter = AtomicU64::const_new(u64::MAX - 1);
+        assert_eq!(counter.relaxed().try_fetch_inc(), Ok(u64::MAX - 1));
+        assert_eq!(counter.relaxed().try_fetch_inc(), Err(u64::MAX));
+        assert_eq!(counter.relaxed().try_fetch_inc(), Err(u64::MAX));
+        assert_eq!(counter.load_relaxed(), u64::MAX);
+    }
+}

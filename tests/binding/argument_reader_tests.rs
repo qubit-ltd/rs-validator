@@ -44,6 +44,30 @@ fn test_required_argument_returns_raw_value_and_consumes_parameter() {
 }
 
 #[test]
+fn test_optional_argument_preserves_values_and_consumption_semantics() {
+    let choices = ["first", "second"];
+    let args = [NamedValidationArgument::new(
+        "choices",
+        ValidationArgument::StringList(&choices),
+    )];
+    let mut reader = ArgumentReader::new(&args).expect("argument names should be unique");
+    assert_eq!(reader.optional_argument("choices").expect("present value"), Some(ValidationArgument::StringList(&choices)));
+    reader.finish().expect("optional argument consumption is recognized");
+
+    let error = reader.optional_argument("choices").expect_err("consumed argument cannot be read twice");
+    assert_eq!(error.kind(), BindErrorKind::ParameterAlreadyConsumed);
+    assert_eq!(error.parameter(), Some("choices"));
+}
+
+#[test]
+fn test_optional_argument_missing_is_repeatable_and_does_not_consume() {
+    let mut reader = ArgumentReader::new(&[]).expect("empty arguments should be valid");
+    assert_eq!(reader.optional_argument("absent").expect("missing is optional"), None);
+    assert_eq!(reader.optional_argument("absent").expect("missing remains optional"), None);
+    reader.finish().expect("no argument remains unread");
+}
+
+#[test]
 fn test_required_parameter_cannot_be_read_twice() {
     let args = [NamedValidationArgument::new("limit", ValidationArgument::Unsigned(10))];
     let mut reader = ArgumentReader::new(&args).expect("argument names should be unique");
