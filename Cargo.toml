@@ -26,9 +26,10 @@ include = [
 features = ["inventory"]
 
 [dependencies]
-qubit-atomic = { version = "0.19", path = "../rs-atomic" }
 inventory = { version = "^0.3", optional = true }
 thiserror = "^2.0"
+
+qubit-atomic = "^0.19"
 
 [features]
 default = []
