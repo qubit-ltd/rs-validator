@@ -28,7 +28,11 @@ const ADVANCED_GUIDE_MARKERS: [(&str, &str); 2] = [
 ];
 const DOMAIN_RULE_GUIDE_MARKER: &str = "<!-- validator-guide:domain-rule -->";
 const GUIDE_MANIFEST_MARKERS: [(&str, &str, &str); 2] = [
-    ("<!-- validator-guide:manifest-default -->", "manifest-default", "[dependencies]\nqubit-validator = \"0.2\""),
+    (
+        "<!-- validator-guide:manifest-default -->",
+        "manifest-default",
+        "[dependencies]\nqubit-validator = \"0.2\"",
+    ),
     (
         "<!-- validator-guide:manifest-inventory -->",
         "manifest-inventory",
@@ -221,8 +225,8 @@ mod tests {
 
     use super::ADVANCED_GUIDE_MARKERS;
     use super::DOMAIN_RULE_GUIDE_MARKER;
-    use super::GUIDE_MARKERS;
     use super::GUIDE_MANIFEST_MARKERS;
+    use super::GUIDE_MARKERS;
     use super::INSTALLATION;
     use super::MANIFEST_MARKER;
     use super::SOURCE_MARKER;
@@ -328,12 +332,15 @@ fn main() {}
     #[test]
     fn test_extract_guide_manifests_rejects_missing_marker() {
         for (marker, name, _) in GUIDE_MANIFEST_MARKERS {
-            let guide = format!("{}\n", GUIDE_MANIFEST_MARKERS
-                .iter()
-                .filter(|(other, _, _)| *other != marker)
-                .map(|(other, _, expected)| format!("{other}\n```toml\n{expected}\n```"))
-                .collect::<Vec<_>>()
-                .join("\n"));
+            let guide = format!(
+                "{}\n",
+                GUIDE_MANIFEST_MARKERS
+                    .iter()
+                    .filter(|(other, _, _)| *other != marker)
+                    .map(|(other, _, expected)| format!("{other}\n```toml\n{expected}\n```"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            );
             let error = extract_guide_manifests(&guide, "guide.md").unwrap_err();
             assert!(error.contains(name), "{error}");
             assert!(error.contains("found 0"), "{error}");

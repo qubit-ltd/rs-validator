@@ -830,9 +830,17 @@ fn test_validate_named_zero_dependencies_matches_ordered_validation() {
 struct MustNotExecuteZeroDependencyAdapter;
 
 impl PreparedValidator for MustNotExecuteZeroDependencyAdapter {
-    fn input_type(&self) -> InputType { InputType::of::<String>() }
-    fn dependency_specs(&self) -> &'static [DependencySpec] { &[] }
-    fn validate(&self, _: ValidationValue<'_>, _: &BoundValidationContext<'_>) -> Result<PreparedOutcome, ExecutionError> {
+    fn input_type(&self) -> InputType {
+        InputType::of::<String>()
+    }
+    fn dependency_specs(&self) -> &'static [DependencySpec] {
+        &[]
+    }
+    fn validate(
+        &self,
+        _: ValidationValue<'_>,
+        _: &BoundValidationContext<'_>,
+    ) -> Result<PreparedOutcome, ExecutionError> {
         panic!("unknown named bindings must be rejected before adapter execution")
     }
 }
@@ -841,7 +849,10 @@ impl PreparedValidator for MustNotExecuteZeroDependencyAdapter {
 fn test_validate_named_zero_dependency_rejects_unknown_binding_before_execution() {
     let bound = BoundValidator::try_from_prepared::<String>(RULE_ID, Arc::new(MustNotExecuteZeroDependencyAdapter))
         .expect("zero-dependency adapter binds");
-    let dependencies = [NamedValidationDependency::new("unknown", ValidationValue::Text("value"))];
+    let dependencies = [NamedValidationDependency::new(
+        "unknown",
+        ValidationValue::Text("value"),
+    )];
     let error = bound
         .validate_named(ValidationValue::Typed(&String::from("target")), &dependencies)
         .expect_err("unknown named dependency is rejected");

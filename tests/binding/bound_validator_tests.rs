@@ -241,12 +241,18 @@ fn test_prepared_bound_validator_checks_input_and_empty_dependencies() {
 struct PreparedWithDependency;
 
 impl PreparedValidator for PreparedWithDependency {
-    fn input_type(&self) -> InputType { InputType::of::<u32>() }
+    fn input_type(&self) -> InputType {
+        InputType::of::<u32>()
+    }
     fn dependency_specs(&self) -> &'static [DependencySpec] {
         static SPECS: &[DependencySpec] = &[DependencySpec::new("dep", InputType::of::<u32>(), false)];
         SPECS
     }
-    fn validate(&self, _: ValidationValue<'_>, _: &BoundValidationContext<'_>) -> Result<PreparedOutcome, ExecutionError> {
+    fn validate(
+        &self,
+        _: ValidationValue<'_>,
+        _: &BoundValidationContext<'_>,
+    ) -> Result<PreparedOutcome, ExecutionError> {
         Ok(PreparedOutcome::valid())
     }
 }

@@ -56,15 +56,34 @@ fn test_optional_typed_distinguishes_missing_from_wrong_type() {
 fn test_optional_text_borrows_text_and_distinguishes_missing_and_wrong_shapes() {
     let text = String::from("optional value");
     let number = 7_u32;
-    let values = [ValidationValue::Text(&text), ValidationValue::Missing, ValidationValue::Typed(&number)];
+    let values = [
+        ValidationValue::Text(&text),
+        ValidationValue::Missing,
+        ValidationValue::Typed(&number),
+    ];
     let context = BoundValidationContext::new(&values);
-    let borrowed = context.optional_text(0).expect("text slot is accepted").expect("text is present");
+    let borrowed = context
+        .optional_text(0)
+        .expect("text slot is accepted")
+        .expect("text is present");
     assert!(std::ptr::eq(borrowed, text.as_str()));
     assert_eq!(context.optional_text(1).expect("missing slot is optional"), None);
-    assert_eq!(context.optional_text(2).expect_err("typed slot is not text").kind(), ExecutionErrorKind::DependencyTypeMismatch);
-    assert_eq!(context.optional_text(3).expect_err("unknown slot is rejected").kind(), ExecutionErrorKind::AdapterContractViolation);
-    assert_eq!(context.text(1).expect_err("required text rejects missing").kind(), ExecutionErrorKind::MissingRequiredDependencyValue);
-    assert_eq!(context.typed::<u32>(0).expect_err("typed access rejects text").kind(), ExecutionErrorKind::DependencyTypeMismatch);
+    assert_eq!(
+        context.optional_text(2).expect_err("typed slot is not text").kind(),
+        ExecutionErrorKind::DependencyTypeMismatch
+    );
+    assert_eq!(
+        context.optional_text(3).expect_err("unknown slot is rejected").kind(),
+        ExecutionErrorKind::AdapterContractViolation
+    );
+    assert_eq!(
+        context.text(1).expect_err("required text rejects missing").kind(),
+        ExecutionErrorKind::MissingRequiredDependencyValue
+    );
+    assert_eq!(
+        context.typed::<u32>(0).expect_err("typed access rejects text").kind(),
+        ExecutionErrorKind::DependencyTypeMismatch
+    );
 }
 
 #[test]
